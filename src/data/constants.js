@@ -75,8 +75,7 @@ export const DEFAULT_OBE_DATA = {
   cpmk_list: [
     { kode: 'CPMK-1', deskripsi: '', bobot: '100%', nomor_soal: '1 - selesai' }
   ],
-  petunjuk: '1. Kerjakan secara mandiri dan jujur.
-2. Kumpulkan sesuai jadwal Evaluasi Akhir Semester (UAS).',
+  petunjuk: '1. Kerjakan secara mandiri dan jujur. \n2. Kumpulkan sesuai jadwal Evaluasi Akhir Semester (UAS).',
   butir_soal: '',
   rubrik: [
     { aspek: 'Ketepatan Analisis / Solusi', indikator: 'Jawaban sesuai konsep dan memecahkan studi kasus dengan tepat', bobot: '40%' },
