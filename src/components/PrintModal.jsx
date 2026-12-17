@@ -24,7 +24,7 @@ function KopSuratPreview({ onLogoError, logoError }) {
         />
       ) : (
         <div className="w-20 h-20 border border-dashed border-rose-400 bg-rose-50 text-rose-600 text-[10px] flex items-center justify-center text-center p-1 shrink-0 rounded">
-          Logo_UPY.png belum ada di public/
+          Logo_UPY.png belum terbaca
         </div>
       )}
       <div className="flex-1 text-center pr-6">
@@ -64,13 +64,12 @@ export default function PrintModal({ course, onClose }) {
   const showSoal = printMode === 'all' || printMode === 'soal'
   const showValidasi = printMode === 'all' || printMode === 'validasi'
 
-  // Fungsi Cetak Bersih via Iframe Tersembunyi (Anti-Terpotong & Multi-Halaman A4)
   const handlePrint = () => {
     const logoUrl = `${window.location.origin}/Logo_UPY.png`
 
     const kopHtml = `
       <div class="kop-surat">
-        <img src="${logoUrl}" alt="Logo UPY" class="kop-logo" onerror="this.style.display='none'" />
+        <img src="${logoUrl}" alt="Logo UPY" class="kop-logo" />
         <div class="kop-text">
           <div class="kop-univ">UNIVERSITAS PGRI YOGYAKARTA</div>
           <div class="kop-fak">FAKULTAS SAINS DAN TEKNOLOGI</div>
@@ -420,36 +419,32 @@ export default function PrintModal({ course, onClose }) {
       <body>
         ${soalHtml}
         ${validasiHtml}
+        <script>
+          window.addEventListener('load', function () {
+            const imgs = Array.from(document.images);
+            Promise.all(imgs.map(img => {
+              if (img.complete) return Promise.resolve();
+              return new Promise(res => { img.onload = res; img.onerror = res; });
+            })).then(() => {
+              setTimeout(() => {
+                window.focus();
+                window.print();
+              }, 300);
+            });
+          });
+        </script>
       </body>
       </html>
     `
 
-    // Gunakan iframe tersembunyi agar tidak terblokir popup blocker
-    const existingFrame = document.getElementById('print-iframe-sivaluas')
-    if (existingFrame) existingFrame.remove()
-
-    const iframe = document.createElement('iframe')
-    iframe.id = 'print-iframe-sivaluas'
-    iframe.style.position = 'fixed'
-    iframe.style.right = '0'
-    iframe.style.bottom = '0'
-    iframe.style.width = '0'
-    iframe.style.height = '0'
-    iframe.style.border = '0'
-    document.body.appendChild(iframe)
-
-    const doc = iframe.contentWindow.document
-    doc.open()
-    doc.write(fullHtml)
-    doc.close()
-
-    // Tunggu sebentar agar gambar Logo_UPY.png selesai dimuat sebelum jendela print terbuka
-    iframe.onload = () => {
-      setTimeout(() => {
-        iframe.contentWindow.focus()
-        iframe.contentWindow.print()
-      }, 300)
+    const printWin = window.open('', '_blank')
+    if (!printWin) {
+      alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini agar bisa mencetak.')
+      return
     }
+    printWin.document.open()
+    printWin.document.write(fullHtml)
+    printWin.document.close()
   }
 
   return (
@@ -542,7 +537,7 @@ export default function PrintModal({ course, onClose }) {
         {logoError && (
           <div className="px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>File <strong>public/Logo_UPY.png</strong> belum ditemukan di repository GitHub Anda. Pastikan nama file persis <code>Logo_UPY.png</code> di dalam folder <code>public</code>.</span>
+            <span>File <strong>public/Logo_UPY.png</strong> belum terbaca di pratinjau. Coba refresh dengan Ctrl + Shift + R.</span>
           </div>
         )}
 
