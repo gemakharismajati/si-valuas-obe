@@ -421,6 +421,17 @@ export default function CourseModal({
                 onChange={(html) => setObe({ ...obe, butir_soal: html })}
               />
           </div>
+            <div>
+  <label className="block text-xs font-semibold text-slate-600 mb-1">
+    Rubrik Penilaian UAS (Input Manual — Tabel, Kriteria &amp; Bobot)
+  </label>
+  <RichSoalEditor
+    disabled={isReadOnlyUpload}
+    kodeMk={course.kode_mk}
+    value={obe.rubrik_html || ''}
+    onChange={(html) => setObe({ ...obe, rubrik_html: html })}
+  />
+</div>
           </div>
 
           {/* SECTION 3: PANEL VALIDASI KETUA RMK */}
