@@ -7,21 +7,36 @@ import {
 } from 'lucide-react'
 import { uploadFileToStorage } from '../lib/supabase'
 
+const MATH_TEMPLATES = [
+  { label: 'Pecahan', latex: '\\frac{a}{b}' },
+  { label: 'Akar', latex: '\\sqrt{x^2 + y^2}' },
+  { label: 'Sigma', latex: '\\sum_{i=1}^{n} x_i' },
+  { label: 'Integral', latex: '\\int_{a}^{b} f(x)\\,dx' },
+  { label: 'Limit', latex: '\\lim_{x \\to \\infty} f(x)' },
+  { label: 'Logika', latex: '(p \\land q) \\implies r' },
+  { label: 'Matriks', latex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
+  { label: 'Statistika', latex: '\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i' }
+]
+
 export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
   const editorRef = useRef(null)
   const fileInputRef = useRef(null)
   const [uploadingImg, setUploadingImg] = useState(false)
+
+  // State menu Tabel
   const [showTableMenu, setShowTableMenu] = useState(false)
   const [tableRows, setTableRows] = useState(3)
   const [tableCols, setTableCols] = useState(3)
 
-  // Sinkronisasi nilai awal saat modal dibuka
+  // State menu Rumus / Equation
+  const [showMathMenu, setShowMathMenu] = useState(false)
+  const [latexInput, setLatexInput] = useState('\\frac{a + b}{c}')
+
   useEffect(() => {
     if (!editorRef.current) return
     const currentHtml = editorRef.current.innerHTML
     const incoming = value || ''
     if (currentHtml !== incoming) {
-      // Jika data lama berupa teks biasa tanpa tag HTML, ubah newline jadi <br>
       const isHtml = /<\/?[a-z][\s\S]*>/i.test(incoming)
       editorRef.current.innerHTML = isHtml ? incoming : incoming.replace(/\n/g, '<br/>')
     }
@@ -60,6 +75,16 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
     setShowTableMenu(false)
   }
 
+  const insertEquation = () => {
+    if (disabled || !latexInput.trim()) return
+    const encoded = encodeURIComponent(latexInput.trim())
+    const svgUrl = `https://latex.codecogs.com/svg.image?\\dpi{120}${encoded}`
+    const safeAlt = latexInput.trim().replace(/"/g, '&quot;')
+    const eqHtml = `<img src="${svgUrl}" alt="${safeAlt}" style="display:inline-block; vertical-align:middle; margin:2px 4px; max-height:80px;" />&nbsp;`
+    execCmd('insertHTML', eqHtml)
+    setShowMathMenu(false)
+  }
+
   const uploadAndInsertImage = async (file) => {
     if (!file || disabled) return
     setUploadingImg(true)
@@ -74,18 +99,29 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
     }
   }
 
-  // Mendukung Paste (Ctrl+V) screenshot grafik/gambar langsung ke editor
+  // Mendukung Paste Gambar (Ctrl+V) dan Paste MathML dari Microsoft Word
   const handlePaste = async (e) => {
     if (disabled) return
+
+    // 1. Jika yang di-paste adalah gambar/screenshot
     const items = e.clipboardData?.items
-    if (!items) return
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        e.preventDefault()
-        const file = item.getAsFile()
-        if (file) await uploadAndInsertImage(file)
-        return
+    if (items) {
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          e.preventDefault()
+          const file = item.getAsFile()
+          if (file) await uploadAndInsertImage(file)
+          return
+        }
       }
+    }
+
+    // 2. Jika yang di-paste adalah MathML murni dari Word Equation
+    const plain = e.clipboardData?.getData('text/plain') || ''
+    if (plain.trim().startsWith('<math') && plain.includes('</math>')) {
+      e.preventDefault()
+      execCmd('insertHTML', `${plain}&nbsp;`)
+      return
     }
   }
 
@@ -93,7 +129,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
     const isHtml = /<\/?[a-z][\s\S]*>/i.test(value || '')
     return (
       <div
-        className="w-full px-3.5 py-3 text-sm border rounded-lg bg-slate-100 text-slate-800 min-h-[120px] prose-soal"
+        className="w-full px-3.5 py-3 text-sm border rounded-lg bg-slate-100 text-slate-800 min-h-[120px]"
         dangerouslySetInnerHTML={{
           __html: value
             ? (isHtml ? value : value.replace(/\n/g, '<br/>'))
@@ -133,7 +169,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
         <div className="relative">
           <button
             type="button"
-            onClick={() => setShowTableMenu(!showTableMenu)}
+            onClick={() => { setShowTableMenu(!showTableMenu); setShowMathMenu(false) }}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-400 rounded-md text-slate-700"
           >
             <Table className="w-3.5 h-3.5 text-indigo-600" /> Tabel
@@ -170,6 +206,57 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
           )}
         </div>
 
+        {/* Tombol Sisipkan Rumus / Equation */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => { setShowMathMenu(!showMathMenu); setShowTableMenu(false) }}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-400 rounded-md text-slate-700"
+          >
+            <span className="font-serif font-bold text-indigo-600 text-sm leading-none">∑</span> Rumus
+          </button>
+
+          {showMathMenu && (
+            <div className="absolute left-0 sm:left-auto sm:right-0 top-9 z-30 bg-white border border-slate-200 shadow-2xl rounded-xl p-3.5 w-80 space-y-3">
+              <div className="text-xs font-bold text-slate-800">Sisipkan Rumus Matematika (Equation)</div>
+              <div className="flex flex-wrap gap-1">
+                {MATH_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() => setLatexInput(tpl.latex)}
+                    className="px-2 py-0.5 text-[11px] bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 rounded border border-slate-200"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={2}
+                value={latexInput}
+                onChange={(e) => setLatexInput(e.target.value)}
+                placeholder="Ketik rumus LaTeX, misal: \frac{a}{b}"
+                className="w-full px-2.5 py-1.5 text-xs font-mono border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <div className="p-2.5 bg-slate-50 border rounded-lg min-h-[48px] flex items-center justify-center">
+                {latexInput.trim() ? (
+                  <img
+                    src={`https://latex.codecogs.com/svg.image?\\dpi{120}${encodeURIComponent(latexInput.trim())}`}
+                    alt="Pratinjau Rumus"
+                    className="max-h-16"
+                  />
+                ) : (
+                  <span className="text-[11px] text-slate-400">Pratinjau rumus muncul di sini</span>
+                )}
+              </div>
+              <div className="flex justify-end gap-1.5">
+                <button type="button" onClick={() => setShowMathMenu(false)} className="px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-100 rounded">Batal</button>
+                <button type="button" onClick={insertEquation} className="px-3 py-1 text-xs font-semibold bg-indigo-600 text-white rounded hover:bg-indigo-700">Sisipkan Rumus</button>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Tombol Sisipkan Gambar / Grafik */}
         <button
           type="button"
@@ -178,7 +265,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
           className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-400 rounded-md text-slate-700 disabled:opacity-50"
         >
           {uploadingImg ? <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" /> : <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />}
-          {uploadingImg ? 'Mengunggah...' : 'Gambar / Grafik'}
+          {uploadingImg ? 'Mengunggah...' : 'Gambar'}
         </button>
         <input
           ref={fileInputRef}
@@ -207,7 +294,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
         className="p-3.5 min-h-[200px] max-h-[420px] overflow-y-auto text-sm text-slate-900 focus:outline-none leading-relaxed [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_table]:my-2"
       />
       <div className="px-3 py-1.5 bg-slate-50 border-t text-[11px] text-slate-500">
-        Tips: Anda juga bisa langsung <strong>Copy-Paste (Ctrl+V)</strong> screenshot grafik, diagram, atau tabel dari Excel/Word ke dalam kotak di atas.
+        Tips Rumus dari Word: Gunakan tombol <strong>∑ Rumus</strong>, atau screenshot rumus di Word (<strong>Win + Shift + S</strong>) lalu langsung <strong>Ctrl + V</strong> di kotak ini.
       </div>
     </div>
   )
