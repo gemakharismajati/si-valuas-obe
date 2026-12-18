@@ -64,6 +64,9 @@ export default function PrintModal({ course, onClose }) {
   const showSoal = printMode === 'all' || printMode === 'soal'
   const showValidasi = printMode === 'all' || printMode === 'validasi'
 
+  const hasRubrikHtml = obe.rubrik_html && obe.rubrik_html.replace(/<[^>]*>/g, '').trim() !== ''
+  const hasLegacyRubrik = !hasRubrikHtml && Array.isArray(obe.rubrik) && obe.rubrik.length > 0
+
   const handlePrint = () => {
     const logoUrl = `${window.location.origin}/Logo_UPY.png`
 
@@ -91,7 +94,12 @@ export default function PrintModal({ course, onClose }) {
       </tr>
     `).join('')
 
-    const rubrikSection = (obe.rubrik && obe.rubrik.length > 0) ? `
+    const rubrikSection = hasRubrikHtml ? `
+      <div class="section-block">
+        <div class="section-title">RUBRIK PENILAIAN EVALUASI AKHIR SEMESTER:</div>
+        <div class="soal-box">${obe.rubrik_html}</div>
+      </div>
+    ` : hasLegacyRubrik ? `
       <div class="section-block">
         <div class="section-title">RUBRIK PENILAIAN EVALUASI AKHIR SEMESTER:</div>
         <table class="grid-table">
@@ -116,6 +124,12 @@ export default function PrintModal({ course, onClose }) {
         </table>
       </div>
     ` : ''
+
+    const soalContentHtml = obe.butir_soal
+      ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
+      : (course.soal_file_name
+          ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]`
+          : 'Belum ada butir soal tertulis.')
 
     const soalHtml = showSoal ? `
       <section class="doc-section">
@@ -158,13 +172,7 @@ export default function PrintModal({ course, onClose }) {
 
         <div class="section-block">
           <div class="section-title">BUTIR SOAL EVALUASI AKHIR SEMESTER:</div>
-          <div class="soal-box">
-             ${obe.butir_soal
-              ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
-              : (course.soal_file_name
-                    ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]`
-                    : 'Belum ada butir soal tertulis.')}
-          </div>
+          <div class="soal-box">${soalContentHtml}</div>
         </div>
 
         ${rubrikSection}
@@ -384,7 +392,21 @@ export default function PrintModal({ course, onClose }) {
             border: 1px solid #6b7280;
             border-radius: 4px;
             padding: 10px 12px;
-            min-height: 70px;
+            min-height: 60px;
+          }
+          .soal-box table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 6px 0;
+          }
+          .soal-box th, .soal-box td {
+            border: 1px solid #111827;
+            padding: 4px 6px;
+            vertical-align: top;
+          }
+          .soal-box img {
+            max-width: 100%;
+            height: auto;
           }
           .avoid-break {
             page-break-inside: avoid;
@@ -600,17 +622,25 @@ export default function PrintModal({ course, onClose }) {
 
               <div className="mb-5">
                 <div className="font-bold mb-1.5 uppercase">Butir Soal Evaluasi Akhir Semester:</div>
-               <div
-  className="border border-slate-400 rounded p-3.5 min-h-[80px] [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
-  dangerouslySetInnerHTML={{
-    __html: obe.butir_soal
-      ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
-      : (course.soal_file_name ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]` : 'Belum ada butir soal tertulis.')
-  }}
-/>
+                <div
+                  className="border border-slate-400 rounded p-3.5 min-h-[80px] [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+                  dangerouslySetInnerHTML={{
+                    __html: obe.butir_soal
+                      ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
+                      : (course.soal_file_name ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]` : 'Belum ada butir soal tertulis.')
+                  }}
+                />
               </div>
 
-              {(obe.rubrik && obe.rubrik.length > 0) && (
+              {hasRubrikHtml ? (
+                <div className="mb-6">
+                  <div className="font-bold mb-1.5 uppercase">Rubrik Penilaian Evaluasi Akhir Semester:</div>
+                  <div
+                    className="border border-slate-400 rounded p-3.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+                    dangerouslySetInnerHTML={{ __html: obe.rubrik_html }}
+                  />
+                </div>
+              ) : hasLegacyRubrik ? (
                 <div className="mb-6">
                   <div className="font-bold mb-1.5 uppercase">Rubrik Penilaian Evaluasi Akhir Semester:</div>
                   <table className="w-full border border-slate-800 border-collapse">
@@ -634,7 +664,7 @@ export default function PrintModal({ course, onClose }) {
                     </tbody>
                   </table>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
 
