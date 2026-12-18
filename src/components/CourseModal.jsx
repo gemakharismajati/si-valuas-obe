@@ -8,6 +8,7 @@ import {
   DEFAULT_OBE_DATA, DEFAULT_VALIDASI_RMK, KAPRODI_NAME
 } from '../data/constants'
 import { uploadFileToStorage } from '../lib/supabase'
+import RichSoalEditor from './RichSoalEditor'
 
 export default function CourseModal({
   course,
@@ -412,16 +413,14 @@ export default function CourseModal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Butir Soal UAS</label>
-              <textarea
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Butir Soal UAS (Mendukung Tabel, Gambar & Grafik)</label>
+              <RichSoalEditor
                 disabled={isReadOnlyUpload}
-                rows={5}
-                placeholder="Tuliskan butir soal secara lengkap di sini (atau unggah file soal pada kolom di atas)..."
+                kodeMk={course.kode_mk}
                 value={obe.butir_soal}
-                onChange={(e) => setObe({ ...obe, butir_soal: e.target.value })}
-                className="w-full px-3 py-2 text-sm border rounded-lg disabled:bg-slate-100"
+                onChange={(html) => setObe({ ...obe, butir_soal: html })}
               />
-            </div>
+          </div>
           </div>
 
           {/* SECTION 3: PANEL VALIDASI KETUA RMK */}
