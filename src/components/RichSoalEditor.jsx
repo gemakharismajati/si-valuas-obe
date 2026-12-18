@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import mammoth from 'mammoth'
+import mammoth from 'mammoth/mammoth.browser'
 import {
   Bold, Italic, Underline, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight, Table,
@@ -136,7 +136,6 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
                 style: 'max-width:100%; max-height:380px; height:auto; margin:8px 0; border-radius:4px;'
               }
             } catch {
-              // Fallback ke base64 jika upload storage gagal
               return {
                 src: `data:${contentType};base64,${base64}`,
                 style: 'max-width:100%; max-height:380px; height:auto; margin:8px 0; border-radius:4px;'
@@ -147,7 +146,6 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
       )
 
       let html = result.value || ''
-      // Rapikan gaya border tabel agar langsung tampil jelas di editor & hasil cetak PDF
       html = html
         .replace(/<table>/g, '<table style="width:100%; border-collapse:collapse; margin:8px 0;">')
         .replace(/<td>/g, '<td style="border:1px solid #334155; padding:6px 8px; vertical-align:top;">')
@@ -222,7 +220,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
         dangerouslySetInnerHTML={{
           __html: value
             ? (isHtml ? value : value.replace(/\n/g, '<br/>'))
-            : '<span class="text-slate-400 italic">Belum ada butir soal tertulis.</span>'
+            : '<span class="text-slate-400 italic">Belum ada isi tertulis.</span>'
         }}
       />
     )
@@ -374,7 +372,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
           disabled={importingDocx}
           onClick={() => docxInputRef.current?.click()}
           className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm disabled:opacity-50"
-          title="Impor langsung soal dari file Microsoft Word (.docx)"
+          title="Impor langsung isi dari file Microsoft Word (.docx)"
         >
           {importingDocx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
           {importingDocx ? 'Mengimpor...' : 'Import Word (.docx)'}
@@ -399,7 +397,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
         contentEditable
         onInput={emitChange}
         onPaste={handlePaste}
-        className="p-3.5 min-h-[200px] max-h-[420px] overflow-y-auto text-sm text-slate-900 focus:outline-none leading-relaxed [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_table]:my-2"
+        className="p-3.5 min-h-[180px] max-h-[420px] overflow-y-auto text-sm text-slate-900 focus:outline-none leading-relaxed [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_table]:my-2"
       />
       <div className="px-3 py-1.5 bg-slate-50 border-t text-[11px] text-slate-500">
         Gunakan tombol biru <strong>Import Word (.docx)</strong> untuk memasukkan teks, tabel &amp; gambar dari Word secara otomatis. Khusus rumus Equation kompleks, lengkapi dengan tombol <strong>∑ Rumus</strong> atau screenshot (<strong>Win + Shift + S</strong> lalu <strong>Ctrl + V</strong>).
