@@ -159,11 +159,11 @@ export default function PrintModal({ course, onClose }) {
         <div class="section-block">
           <div class="section-title">BUTIR SOAL EVALUASI AKHIR SEMESTER:</div>
           <div class="soal-box">
-            ${obe.butir_soal
-              ? escapeHtml(obe.butir_soal)
+             ${obe.butir_soal
+              ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
               : (course.soal_file_name
-                  ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]`
-                  : 'Belum ada butir soal tertulis.')}
+                    ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]`
+                    : 'Belum ada butir soal tertulis.')}
           </div>
         </div>
 
@@ -600,9 +600,14 @@ export default function PrintModal({ course, onClose }) {
 
               <div className="mb-5">
                 <div className="font-bold mb-1.5 uppercase">Butir Soal Evaluasi Akhir Semester:</div>
-                <div className="whitespace-pre-line border border-slate-400 rounded p-3.5 min-h-[80px]">
-                  {obe.butir_soal || (course.soal_file_name ? `[Lihat lampiran file soal: ${course.soal_file_name}]` : 'Belum ada butir soal tertulis.')}
-                </div>
+               <div
+  className="border border-slate-400 rounded p-3.5 min-h-[80px] [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+  dangerouslySetInnerHTML={{
+    __html: obe.butir_soal
+      ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
+      : (course.soal_file_name ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]` : 'Belum ada butir soal tertulis.')
+  }}
+/>
               </div>
 
               {(obe.rubrik && obe.rubrik.length > 0) && (
