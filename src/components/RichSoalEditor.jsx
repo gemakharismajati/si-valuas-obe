@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
+import mammoth from 'mammoth'
 import {
   Bold, Italic, Underline, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight, Table,
   Image as ImageIcon, Subscript, Superscript,
-  Undo, Redo, Loader2
+  Undo, Redo, Loader2, FileUp
 } from 'lucide-react'
 import { uploadFileToStorage } from '../lib/supabase'
 
@@ -21,7 +22,10 @@ const MATH_TEMPLATES = [
 export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
   const editorRef = useRef(null)
   const fileInputRef = useRef(null)
+  const docxInputRef = useRef(null)
+
   const [uploadingImg, setUploadingImg] = useState(false)
+  const [importingDocx, setImportingDocx] = useState(false)
 
   // State menu Tabel
   const [showTableMenu, setShowTableMenu] = useState(false)
@@ -99,11 +103,78 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
     }
   }
 
- // Mendukung Paste Gambar (Ctrl+V), MathML, dan deteksi blokir file:/// dari MS Word
+  // Import file Microsoft Word (.docx) lengkap dengan teks, tabel, dan gambar
+  const handleImportDocx = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || disabled) return
+
+    setImportingDocx(true)
+    try {
+      const arrayBuffer = await file.arrayBuffer()
+      const result = await mammoth.convertToHtml(
+        { arrayBuffer },
+        {
+          convertImage: mammoth.images.imgElement(async (image) => {
+            const contentType = image.contentType || 'image/png'
+            const base64 = await image.read('base64')
+            try {
+              const byteChars = atob(base64)
+              const byteNums = new Array(byteChars.length)
+              for (let i = 0; i < byteChars.length; i++) {
+                byteNums[i] = byteChars.charCodeAt(i)
+              }
+              const ext = contentType.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'
+              const imgFile = new File(
+                [new Uint8Array(byteNums)],
+                `word_img_${Date.now()}_${Math.floor(Math.random() * 1000)}.${ext}`,
+                { type: contentType }
+              )
+              const uploaded = await uploadFileToStorage(imgFile, 'soal-images', kodeMk || 'MK')
+              return {
+                src: uploaded.url,
+                style: 'max-width:100%; max-height:380px; height:auto; margin:8px 0; border-radius:4px;'
+              }
+            } catch {
+              // Fallback ke base64 jika upload storage gagal
+              return {
+                src: `data:${contentType};base64,${base64}`,
+                style: 'max-width:100%; max-height:380px; height:auto; margin:8px 0; border-radius:4px;'
+              }
+            }
+          })
+        }
+      )
+
+      let html = result.value || ''
+      // Rapikan gaya border tabel agar langsung tampil jelas di editor & hasil cetak PDF
+      html = html
+        .replace(/<table>/g, '<table style="width:100%; border-collapse:collapse; margin:8px 0;">')
+        .replace(/<td>/g, '<td style="border:1px solid #334155; padding:6px 8px; vertical-align:top;">')
+        .replace(/<td /g, '<td style="border:1px solid #334155; padding:6px 8px; vertical-align:top;" ')
+        .replace(/<th>/g, '<th style="border:1px solid #334155; padding:6px 8px; background:#f1f5f9; font-weight:bold; vertical-align:top;">')
+        .replace(/<th /g, '<th style="border:1px solid #334155; padding:6px 8px; background:#f1f5f9; font-weight:bold; vertical-align:top;" ')
+
+      if (editorRef.current) {
+        const currentText = editorRef.current.innerText.trim()
+        if (!currentText) {
+          editorRef.current.innerHTML = html
+        } else {
+          editorRef.current.innerHTML = `${editorRef.current.innerHTML}<p><br/></p>${html}`
+        }
+        emitChange()
+      }
+    } catch (err) {
+      alert(`Gagal mengimpor file Word (.docx): ${err.message}`)
+    } finally {
+      setImportingDocx(false)
+    }
+  }
+
+  // Mendukung Paste Gambar (Ctrl+V), MathML, dan deteksi gambar lokal file:/// dari MS Word
   const handlePaste = async (e) => {
     if (disabled) return
 
-    // 1. Cek jika ada file gambar langsung di clipboard (Screenshot / Win+Shift+S)
     const files = e.clipboardData?.files
     if (files && files.length > 0) {
       for (const file of files) {
@@ -127,7 +198,6 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
       }
     }
 
-    // 2. Cek jika paste MathML murni dari Word
     const plain = e.clipboardData?.getData('text/plain') || ''
     if (plain.trim().startsWith('<math') && plain.includes('</math>')) {
       e.preventDefault()
@@ -135,12 +205,11 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
       return
     }
 
-    // 3. Deteksi jika Word menempelkan gambar/equation lokal (file:///) yang diblokir browser
     const html = e.clipboardData?.getData('text/html') || ''
     if (html.includes('file:///')) {
       alert(
-        'Rumus Equation atau gambar dari Microsoft Word tidak bisa di-copy langsung karena diblokir browser.\n\n' +
-        'Solusi cepat: Screenshot rumusnya dengan (Win + Shift + S), lalu langsung tekan Ctrl + V di kotak soal ini.'
+        'Gambar/Equation yang di-copy langsung bersama teks dari Word diblokir oleh browser.\n\n' +
+        'Gunakan tombol "Import Word (.docx)" di toolbar atas agar teks, tabel, dan gambar langsung masuk utuh.'
       )
     }
   }
@@ -149,7 +218,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
     const isHtml = /<\/?[a-z][\s\S]*>/i.test(value || '')
     return (
       <div
-        className="w-full px-3.5 py-3 text-sm border rounded-lg bg-slate-100 text-slate-800 min-h-[120px]"
+        className="w-full px-3.5 py-3 text-sm border rounded-lg bg-slate-100 text-slate-800 min-h-[120px] [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
         dangerouslySetInnerHTML={{
           __html: value
             ? (isHtml ? value : value.replace(/\n/g, '<br/>'))
@@ -299,6 +368,25 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
           }}
         />
 
+        {/* Tombol Import File Word (.docx) */}
+        <button
+          type="button"
+          disabled={importingDocx}
+          onClick={() => docxInputRef.current?.click()}
+          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm disabled:opacity-50"
+          title="Impor langsung soal dari file Microsoft Word (.docx)"
+        >
+          {importingDocx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+          {importingDocx ? 'Mengimpor...' : 'Import Word (.docx)'}
+        </button>
+        <input
+          ref={docxInputRef}
+          type="file"
+          accept=".docx"
+          className="hidden"
+          onChange={handleImportDocx}
+        />
+
         <div className="w-px h-5 bg-slate-300 mx-1" />
 
         <button type="button" onClick={() => execCmd('undo')} title="Undo" className="p-1.5 hover:bg-slate-200 rounded"><Undo className="w-4 h-4" /></button>
@@ -314,7 +402,7 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
         className="p-3.5 min-h-[200px] max-h-[420px] overflow-y-auto text-sm text-slate-900 focus:outline-none leading-relaxed [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_table]:my-2"
       />
       <div className="px-3 py-1.5 bg-slate-50 border-t text-[11px] text-slate-500">
-        Tips Rumus dari Word: Gunakan tombol <strong>∑ Rumus</strong>, atau screenshot rumus di Word (<strong>Win + Shift + S</strong>) lalu langsung <strong>Ctrl + V</strong> di kotak ini.
+        Gunakan tombol biru <strong>Import Word (.docx)</strong> untuk memasukkan teks, tabel &amp; gambar dari Word secara otomatis. Khusus rumus Equation kompleks, lengkapi dengan tombol <strong>∑ Rumus</strong> atau screenshot (<strong>Win + Shift + S</strong> lalu <strong>Ctrl + V</strong>).
       </div>
     </div>
   )
