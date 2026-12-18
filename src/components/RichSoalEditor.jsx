@@ -99,11 +99,22 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
     }
   }
 
-  // Mendukung Paste Gambar (Ctrl+V) dan Paste MathML dari Microsoft Word
+ // Mendukung Paste Gambar (Ctrl+V), MathML, dan deteksi blokir file:/// dari MS Word
   const handlePaste = async (e) => {
     if (disabled) return
 
-    // 1. Jika yang di-paste adalah gambar/screenshot
+    // 1. Cek jika ada file gambar langsung di clipboard (Screenshot / Win+Shift+S)
+    const files = e.clipboardData?.files
+    if (files && files.length > 0) {
+      for (const file of files) {
+        if (file.type.startsWith('image/')) {
+          e.preventDefault()
+          await uploadAndInsertImage(file)
+          return
+        }
+      }
+    }
+
     const items = e.clipboardData?.items
     if (items) {
       for (const item of items) {
@@ -116,12 +127,21 @@ export default function RichSoalEditor({ value, onChange, disabled, kodeMk }) {
       }
     }
 
-    // 2. Jika yang di-paste adalah MathML murni dari Word Equation
+    // 2. Cek jika paste MathML murni dari Word
     const plain = e.clipboardData?.getData('text/plain') || ''
     if (plain.trim().startsWith('<math') && plain.includes('</math>')) {
       e.preventDefault()
       execCmd('insertHTML', `${plain}&nbsp;`)
       return
+    }
+
+    // 3. Deteksi jika Word menempelkan gambar/equation lokal (file:///) yang diblokir browser
+    const html = e.clipboardData?.getData('text/html') || ''
+    if (html.includes('file:///')) {
+      alert(
+        'Rumus Equation atau gambar dari Microsoft Word tidak bisa di-copy langsung karena diblokir browser.\n\n' +
+        'Solusi cepat: Screenshot rumusnya dengan (Win + Shift + S), lalu langsung tekan Ctrl + V di kotak soal ini.'
+      )
     }
   }
 
