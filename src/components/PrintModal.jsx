@@ -51,7 +51,7 @@ export default function PrintModal({ course, onClose }) {
   const [fontSize, setFontSize] = useState(11)       // pt
   const [lineHeight, setLineHeight] = useState(1.4)  // spasi baris
   const [marginMm, setMarginMm] = useState(18)       // margin kertas A4 (mm)
-  const [printMode, setPrintMode] = useState('all')  // 'all' | 'soal' | 'validasi'
+  const [printMode, setPrintMode] = useState('all')  // 'all' | 'soal' | 'rubrik' | 'validasi'
   const [logoError, setLogoError] = useState(false)
 
   if (!course) return null
@@ -61,11 +61,13 @@ export default function PrintModal({ course, onClose }) {
   const valItems = (valRmk.items && valRmk.items.length === 6) ? valRmk.items : DEFAULT_VALIDASI_RMK.items
   const sifatList = Array.isArray(obe.sifat_ujian) ? obe.sifat_ujian : []
 
-  const showSoal = printMode === 'all' || printMode === 'soal'
-  const showValidasi = printMode === 'all' || printMode === 'validasi'
-
   const hasRubrikHtml = obe.rubrik_html && obe.rubrik_html.replace(/<[^>]*>/g, '').trim() !== ''
   const hasLegacyRubrik = !hasRubrikHtml && Array.isArray(obe.rubrik) && obe.rubrik.length > 0
+  const hasAnyRubrik = hasRubrikHtml || hasLegacyRubrik
+
+  const showSoal = printMode === 'all' || printMode === 'soal'
+  const showRubrik = printMode === 'rubrik' || (printMode === 'all' && hasAnyRubrik)
+  const showValidasi = printMode === 'all' || printMode === 'validasi'
 
   const handlePrint = () => {
     const logoUrl = `${window.location.origin}/Logo_UPY.png`
@@ -94,43 +96,13 @@ export default function PrintModal({ course, onClose }) {
       </tr>
     `).join('')
 
-    const rubrikSection = hasRubrikHtml ? `
-      <div class="section-block">
-        <div class="section-title">RUBRIK PENILAIAN EVALUASI AKHIR SEMESTER:</div>
-        <div class="soal-box">${obe.rubrik_html}</div>
-      </div>
-    ` : hasLegacyRubrik ? `
-      <div class="section-block">
-        <div class="section-title">RUBRIK PENILAIAN EVALUASI AKHIR SEMESTER:</div>
-        <table class="grid-table">
-          <thead>
-            <tr>
-              <th style="width:32px;" class="center">No</th>
-              <th style="width:170px;">Aspek Penilaian</th>
-              <th>Indikator Penilaian</th>
-              <th style="width:65px;" class="center">Bobot</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${obe.rubrik.map((r, i) => `
-              <tr>
-                <td class="center">${i + 1}</td>
-                <td class="bold">${escapeHtml(r.aspek)}</td>
-                <td>${escapeHtml(r.indikator)}</td>
-                <td class="center">${escapeHtml(r.bobot)}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    ` : ''
-
     const soalContentHtml = obe.butir_soal
       ? (/<\/?[a-z][\s\S]*>/i.test(obe.butir_soal) ? obe.butir_soal : escapeHtml(obe.butir_soal))
       : (course.soal_file_name
           ? `[Lihat lampiran file soal: ${escapeHtml(course.soal_file_name)}]`
           : 'Belum ada butir soal tertulis.')
 
+    // BAGIAN 1: LEMBAR SOAL UAS
     const soalHtml = showSoal ? `
       <section class="doc-section">
         ${kopHtml}
@@ -174,11 +146,55 @@ export default function PrintModal({ course, onClose }) {
           <div class="section-title">BUTIR SOAL EVALUASI AKHIR SEMESTER:</div>
           <div class="soal-box">${soalContentHtml}</div>
         </div>
-
-        ${rubrikSection}
       </section>
     ` : ''
 
+    // BAGIAN 2: LEMBAR RUBRIK PENILAIAN (TERPISAH DI HALAMAN SENDIRI)
+    const rubrikBodyHtml = hasRubrikHtml
+      ? `<div class="soal-box">${obe.rubrik_html}</div>`
+      : hasLegacyRubrik
+        ? `
+          <table class="grid-table">
+            <thead>
+              <tr>
+                <th style="width:32px;" class="center">No</th>
+                <th style="width:170px;">Aspek Penilaian</th>
+                <th>Indikator Penilaian</th>
+                <th style="width:65px;" class="center">Bobot</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${obe.rubrik.map((r, i) => `
+                <tr>
+                  <td class="center">${i + 1}</td>
+                  <td class="bold">${escapeHtml(r.aspek)}</td>
+                  <td>${escapeHtml(r.indikator)}</td>
+                  <td class="center">${escapeHtml(r.bobot)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `
+        : `<div class="soal-box"><em>Belum ada rubrik penilaian tertulis.</em></div>`
+
+    const rubrikHtml = showRubrik ? `
+      <section class="doc-section ${showSoal ? 'new-page' : ''}">
+        ${kopHtml}
+        <div class="doc-title">RUBRIK PENILAIAN EVALUASI AKHIR SEMESTER (${escapeHtml(obe.semester_ta || 'Gasal 2026/2027')})</div>
+
+        <table class="info-table">
+          <tr><td class="info-label">Mata Kuliah / Kode / SKS</td><td>: ${escapeHtml(course.nama_mk)} (${escapeHtml(course.kode_mk)}) / ${escapeHtml(obe.sks || '-')}</td></tr>
+          <tr><td class="info-label">Kelas</td><td>: ${escapeHtml(course.kelas)}</td></tr>
+          <tr><td class="info-label">Dosen Pengampu / Penguji</td><td>: ${escapeHtml(course.dosen_pengampu)}</td></tr>
+        </table>
+
+        <div class="section-block" style="margin-top: 10px;">
+          ${rubrikBodyHtml}
+        </div>
+      </section>
+    ` : ''
+
+    // BAGIAN 3: LEMBAR VALIDASI SOAL UAS (TERPISAH DI HALAMAN SENDIRI)
     const validasiRows = VALIDATION_ITEMS.map((item, idx) => {
       const ans = valItems[idx] || { valid: 'ya', keterangan: '' }
       return `
@@ -193,7 +209,7 @@ export default function PrintModal({ course, onClose }) {
     }).join('')
 
     const validasiHtml = showValidasi ? `
-      <section class="doc-section ${showSoal ? 'new-page' : ''}">
+      <section class="doc-section ${(showSoal || showRubrik) ? 'new-page' : ''}">
         ${kopHtml}
         <div class="doc-title">LEMBAR VALIDASI SOAL EVALUASI AKHIR SEMESTER</div>
 
@@ -440,6 +456,7 @@ export default function PrintModal({ course, onClose }) {
       </head>
       <body>
         ${soalHtml}
+        ${rubrikHtml}
         ${validasiHtml}
         <script>
           window.addEventListener('load', function () {
@@ -508,8 +525,9 @@ export default function PrintModal({ course, onClose }) {
               onChange={(e) => setPrintMode(e.target.value)}
               className="px-2 py-1 bg-white border border-slate-300 rounded-md font-medium"
             >
-              <option value="all">Lengkap (Soal + Validasi)</option>
+              <option value="all">Lengkap (Soal + Rubrik + Validasi)</option>
               <option value="soal">Hanya Naskah Soal</option>
+              <option value="rubrik">Hanya Rubrik Penilaian</option>
               <option value="validasi">Hanya Lembar Validasi</option>
             </select>
           </label>
@@ -568,6 +586,7 @@ export default function PrintModal({ course, onClose }) {
           className="overflow-y-auto text-slate-900 font-serif bg-white"
           style={{ fontSize: `${fontSize}pt`, lineHeight: lineHeight, padding: `${marginMm}mm` }}
         >
+          {/* PRATINJAU 1: NASKAH SOAL */}
           {showSoal && (
             <div>
               <KopSuratPreview logoError={logoError} onLogoError={() => setLogoError(true)} />
@@ -631,48 +650,70 @@ export default function PrintModal({ course, onClose }) {
                   }}
                 />
               </div>
-
-              {hasRubrikHtml ? (
-                <div className="mb-6">
-                  <div className="font-bold mb-1.5 uppercase">Rubrik Penilaian Evaluasi Akhir Semester:</div>
-                  <div
-                    className="border border-slate-400 rounded p-3.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
-                    dangerouslySetInnerHTML={{ __html: obe.rubrik_html }}
-                  />
-                </div>
-              ) : hasLegacyRubrik ? (
-                <div className="mb-6">
-                  <div className="font-bold mb-1.5 uppercase">Rubrik Penilaian Evaluasi Akhir Semester:</div>
-                  <table className="w-full border border-slate-800 border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100">
-                        <th className="border border-slate-800 px-2 py-1.5 w-8 text-center">No</th>
-                        <th className="border border-slate-800 px-2 py-1.5 text-left w-44">Aspek Penilaian</th>
-                        <th className="border border-slate-800 px-2 py-1.5 text-left">Indikator Penilaian</th>
-                        <th className="border border-slate-800 px-2 py-1.5 text-center w-16">Bobot</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {obe.rubrik.map((r, i) => (
-                        <tr key={i}>
-                          <td className="border border-slate-800 px-2 py-1 text-center">{i + 1}</td>
-                          <td className="border border-slate-800 px-2 py-1 font-semibold">{r.aspek}</td>
-                          <td className="border border-slate-800 px-2 py-1">{r.indikator}</td>
-                          <td className="border border-slate-800 px-2 py-1 text-center">{r.bobot}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
             </div>
           )}
 
-          {showValidasi && (
+          {/* PRATINJAU 2: RUBRIK PENILAIAN (TERPISAH DI HALAMAN SENDIRI) */}
+          {showRubrik && (
             <div className={showSoal ? 'mt-10 pt-8 border-t-4 border-dashed border-indigo-200' : ''}>
               {showSoal && (
                 <div className="text-center text-[11px] font-sans font-semibold text-indigo-600 mb-4 uppercase tracking-wider">
-                  — Halaman Baru (Otomatis Terpisah Saat Dicetak) —
+                  — Halaman Baru: Rubrik Penilaian (Otomatis Terpisah Saat Dicetak) —
+                </div>
+              )}
+              <KopSuratPreview logoError={logoError} onLogoError={() => setLogoError(true)} />
+              <div className="text-center font-bold uppercase mb-4" style={{ fontSize: `${fontSize + 1}pt` }}>
+                RUBRIK PENILAIAN EVALUASI AKHIR SEMESTER ({obe.semester_ta || 'Gasal 2026/2027'})
+              </div>
+
+              <table className="w-full mb-4 border-collapse">
+                <tbody>
+                  <tr><td className="py-0.5 w-48 font-semibold">Mata Kuliah / Kode / SKS</td><td className="py-0.5">: {course.nama_mk} ({course.kode_mk}) / {obe.sks || '-'}</td></tr>
+                  <tr><td className="py-0.5 font-semibold">Kelas</td><td className="py-0.5">: {course.kelas}</td></tr>
+                  <tr><td className="py-0.5 font-semibold">Dosen Pengampu / Penguji</td><td className="py-0.5">: {course.dosen_pengampu}</td></tr>
+                </tbody>
+              </table>
+
+              {hasRubrikHtml ? (
+                <div
+                  className="border border-slate-400 rounded p-3.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+                  dangerouslySetInnerHTML={{ __html: obe.rubrik_html }}
+                />
+              ) : hasLegacyRubrik ? (
+                <table className="w-full border border-slate-800 border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-800 px-2 py-1.5 w-8 text-center">No</th>
+                      <th className="border border-slate-800 px-2 py-1.5 text-left w-44">Aspek Penilaian</th>
+                      <th className="border border-slate-800 px-2 py-1.5 text-left">Indikator Penilaian</th>
+                      <th className="border border-slate-800 px-2 py-1.5 text-center w-16">Bobot</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {obe.rubrik.map((r, i) => (
+                      <tr key={i}>
+                        <td className="border border-slate-800 px-2 py-1 text-center">{i + 1}</td>
+                        <td className="border border-slate-800 px-2 py-1 font-semibold">{r.aspek}</td>
+                        <td className="border border-slate-800 px-2 py-1">{r.indikator}</td>
+                        <td className="border border-slate-800 px-2 py-1 text-center">{r.bobot}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="border border-slate-400 rounded p-3.5 italic text-slate-500">
+                  Belum ada rubrik penilaian tertulis.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PRATINJAU 3: LEMBAR VALIDASI (TERPISAH DI HALAMAN SENDIRI) */}
+          {showValidasi && (
+            <div className={(showSoal || showRubrik) ? 'mt-10 pt-8 border-t-4 border-dashed border-indigo-200' : ''}>
+              {(showSoal || showRubrik) && (
+                <div className="text-center text-[11px] font-sans font-semibold text-indigo-600 mb-4 uppercase tracking-wider">
+                  — Halaman Baru: Lembar Validasi (Otomatis Terpisah Saat Dicetak) —
                 </div>
               )}
               <KopSuratPreview logoError={logoError} onLogoError={() => setLogoError(true)} />
