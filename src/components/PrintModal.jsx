@@ -12,6 +12,10 @@ function escapeHtml(str) {
     .replace(/\n/g, '<br/>')
 }
 
+function buildQrUrl(text) {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(text)}`
+}
+
 function KopSuratPreview({ onLogoError, logoError }) {
   return (
     <div className="flex items-center gap-4 border-b-[3px] border-double border-slate-900 pb-3 mb-4">
@@ -68,6 +72,17 @@ export default function PrintModal({ course, onClose }) {
   const showSoal = printMode === 'all' || printMode === 'soal'
   const showRubrik = printMode === 'rubrik' || (printMode === 'all' && hasAnyRubrik)
   const showValidasi = printMode === 'all' || printMode === 'validasi'
+
+  const isRmkValid = course.status === 'disetujui_rmk' || course.status === 'disahkan_kaprodi'
+  const isKaprodiValid = course.status === 'disahkan_kaprodi'
+
+  const rmkSignerName = course.ketua_rmk || KAPRODI_NAME
+  const rmkQrUrl = buildQrUrl(
+    `TERVALIDASI DIGITAL | SI-VALUAS OBE Prodi SI UPY | MK: ${course.kode_mk} - ${course.nama_mk} (${course.kelas}) | Koordinator RMK: ${rmkSignerName} | Tgl: ${valRmk.tanggal || '-'}`
+  )
+  const kaprodiQrUrl = buildQrUrl(
+    `DISAHKAN DIGITAL | SI-VALUAS OBE Prodi SI UPY | MK: ${course.kode_mk} - ${course.nama_mk} (${course.kelas}) | Kaprodi SI: ${KAPRODI_NAME} | Tgl: ${course.tanggal_pengesahan_kaprodi || '-'}`
+  )
 
   const handlePrint = () => {
     const logoUrl = `${window.location.origin}/Logo_UPY.png`
@@ -194,7 +209,7 @@ export default function PrintModal({ course, onClose }) {
       </section>
     ` : ''
 
-    // BAGIAN 3: LEMBAR VALIDASI SOAL UAS (TERPISAH DI HALAMAN SENDIRI)
+    // BAGIAN 3: LEMBAR VALIDASI SOAL UAS (TERPISAH DI HALAMAN SENDIRI + QR CODE TTE)
     const validasiRows = VALIDATION_ITEMS.map((item, idx) => {
       const ans = valItems[idx] || { valid: 'ya', keterangan: '' }
       return `
@@ -221,7 +236,7 @@ export default function PrintModal({ course, onClose }) {
             <tr><td class="center">3.</td><td class="bold">Mata Kuliah / Kode / Kelas</td><td>${escapeHtml(course.nama_mk)} (${escapeHtml(course.kode_mk)}) / ${escapeHtml(course.kelas)}</td></tr>
             <tr><td class="center">4.</td><td class="bold">Semester / Tahun Akademik</td><td>${escapeHtml(obe.semester_ta || 'Gasal 2026/2027')}</td></tr>
             <tr><td class="center">5.</td><td class="bold">Dosen Pengampu</td><td>${escapeHtml(course.dosen_pengampu)}</td></tr>
-            <tr><td class="center">6.</td><td class="bold">Validator (Ketua RMK)</td><td>${escapeHtml(course.ketua_rmk || KAPRODI_NAME)}</td></tr>
+            <tr><td class="center">6.</td><td class="bold">Validator (Ketua RMK)</td><td>${escapeHtml(rmkSignerName)}</td></tr>
             <tr><td class="center">7.</td><td class="bold">Sifat Ujian</td><td>${escapeHtml(sifatList.map((s) => `✓ ${s}`).join('   ') || '-')}</td></tr>
             <tr><td class="center">8.</td><td class="bold">Hal-hal yang perlu dicatat</td><td>${escapeHtml(obe.catatan_akademik || '-')}</td></tr>
           </tbody>
@@ -248,21 +263,29 @@ export default function PrintModal({ course, onClose }) {
           <div class="ttd-box">
             <div>Tanggal Validasi RMK: <strong>${escapeHtml(valRmk.tanggal || '-')}</strong></div>
             <div style="margin-top:4px;">Koordinator Rumpun Mata Kuliah (RMK),</div>
-            <div class="ttd-stamp">
-              ${(course.status === 'disetujui_rmk' || course.status === 'disahkan_kaprodi')
-                ? '[Tervalidasi Digital melalui SI-VALUAS OBE]'
-                : '[Menunggu Validasi]'}
+            <div class="ttd-qr-wrap">
+              ${isRmkValid
+                ? `<img src="${rmkQrUrl}" alt="QR Validasi RMK" class="ttd-qr" />
+                   <div class="ttd-qr-meta">
+                     <div class="ttd-qr-badge">TERVALIDASI DIGITAL</div>
+                     <div>SI-VALUAS OBE • Prodi SI UPY</div>
+                   </div>`
+                : `<div class="ttd-pending">[Menunggu Validasi RMK]</div>`}
             </div>
-            <div class="ttd-name">${escapeHtml(course.ketua_rmk || KAPRODI_NAME)}</div>
+            <div class="ttd-name">${escapeHtml(rmkSignerName)}</div>
           </div>
 
           <div class="ttd-box">
             <div>Tanggal Pengesahan: <strong>${escapeHtml(course.tanggal_pengesahan_kaprodi || '-')}</strong></div>
             <div style="margin-top:4px;">Ketua Program Studi Sistem Informasi,</div>
-            <div class="ttd-stamp">
-              ${course.status === 'disahkan_kaprodi'
-                ? '[Disahkan Digital melalui SI-VALUAS OBE]'
-                : '[Menunggu Pengesahan Kaprodi]'}
+            <div class="ttd-qr-wrap">
+              ${isKaprodiValid
+                ? `<img src="${kaprodiQrUrl}" alt="QR Pengesahan Kaprodi" class="ttd-qr" />
+                   <div class="ttd-qr-meta">
+                     <div class="ttd-qr-badge">DISAHKAN DIGITAL</div>
+                     <div>SI-VALUAS OBE • Prodi SI UPY</div>
+                   </div>`
+                : `<div class="ttd-pending">[Menunggu Pengesahan Kaprodi]</div>`}
             </div>
             <div class="ttd-name">${escapeHtml(KAPRODI_NAME)}</div>
           </div>
@@ -439,14 +462,38 @@ export default function PrintModal({ course, onClose }) {
             border-radius: 4px;
             padding: 10px 12px;
           }
-          .ttd-stamp {
-            height: 52px;
+          .ttd-qr-wrap {
+            min-height: 76px;
             display: flex;
             align-items: center;
+            gap: 10px;
+            margin: 8px 0;
+          }
+          .ttd-qr {
+            width: 68px;
+            height: 68px;
+            object-fit: contain;
+            border: 1px solid #cbd5e1;
+            padding: 2px;
+            background: #ffffff;
+          }
+          .ttd-qr-meta {
+            font-family: Arial, sans-serif;
+            font-size: 8pt;
+            color: #334155;
+            line-height: 1.35;
+          }
+          .ttd-qr-badge {
+            font-weight: bold;
             color: #047857;
+            letter-spacing: 0.3px;
+            margin-bottom: 2px;
+          }
+          .ttd-pending {
+            color: #64748b;
             font-family: Arial, sans-serif;
             font-size: 9pt;
-            font-weight: bold;
+            font-style: italic;
           }
           .ttd-name {
             font-weight: bold;
@@ -708,7 +755,7 @@ export default function PrintModal({ course, onClose }) {
             </div>
           )}
 
-          {/* PRATINJAU 3: LEMBAR VALIDASI (TERPISAH DI HALAMAN SENDIRI) */}
+          {/* PRATINJAU 3: LEMBAR VALIDASI (TERPISAH DI HALAMAN SENDIRI + QR CODE TTE) */}
           {showValidasi && (
             <div className={(showSoal || showRubrik) ? 'mt-10 pt-8 border-t-4 border-dashed border-indigo-200' : ''}>
               {(showSoal || showRubrik) && (
@@ -729,7 +776,7 @@ export default function PrintModal({ course, onClose }) {
                   <tr><td className="border border-slate-800 px-2 py-1 text-center">3.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Mata Kuliah / Kode / Kelas</td><td className="border border-slate-800 px-2 py-1">{course.nama_mk} ({course.kode_mk}) / {course.kelas}</td></tr>
                   <tr><td className="border border-slate-800 px-2 py-1 text-center">4.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Semester / Tahun Akademik</td><td className="border border-slate-800 px-2 py-1">{obe.semester_ta || 'Gasal 2026/2027'}</td></tr>
                   <tr><td className="border border-slate-800 px-2 py-1 text-center">5.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Dosen Pengampu</td><td className="border border-slate-800 px-2 py-1">{course.dosen_pengampu}</td></tr>
-                  <tr><td className="border border-slate-800 px-2 py-1 text-center">6.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Validator (Ketua RMK)</td><td className="border border-slate-800 px-2 py-1">{course.ketua_rmk || KAPRODI_NAME}</td></tr>
+                  <tr><td className="border border-slate-800 px-2 py-1 text-center">6.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Validator (Ketua RMK)</td><td className="border border-slate-800 px-2 py-1">{rmkSignerName}</td></tr>
                   <tr><td className="border border-slate-800 px-2 py-1 text-center">7.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Sifat Ujian</td><td className="border border-slate-800 px-2 py-1">{sifatList.map((s) => `✓ ${s}`).join('   ') || '-'}</td></tr>
                   <tr><td className="border border-slate-800 px-2 py-1 text-center">8.</td><td className="border border-slate-800 px-2 py-1 font-semibold">Hal-hal yang perlu dicatat</td><td className="border border-slate-800 px-2 py-1">{obe.catatan_akademik || '-'}</td></tr>
                 </tbody>
@@ -769,21 +816,45 @@ export default function PrintModal({ course, onClose }) {
                 <div className="border border-slate-400 p-3.5 rounded">
                   <div>Tanggal Validasi RMK: <strong>{valRmk.tanggal || '-'}</strong></div>
                   <div className="mt-1">Koordinator Rumpun Mata Kuliah (RMK),</div>
-                  <div className="h-14 flex items-center text-emerald-700 font-sans text-[11px] font-semibold">
-                    {(course.status === 'disetujui_rmk' || course.status === 'disahkan_kaprodi')
-                      ? '[Tervalidasi Digital melalui SI-VALUAS OBE]'
-                      : '[Menunggu Validasi]'}
+                  <div className="min-h-[76px] flex items-center gap-3 my-2">
+                    {isRmkValid ? (
+                      <>
+                        <img
+                          src={rmkQrUrl}
+                          alt="QR Validasi RMK"
+                          className="w-[68px] h-[68px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                        />
+                        <div className="font-sans text-[10px] text-slate-600 leading-snug">
+                          <div className="font-bold text-emerald-700 tracking-wide">TERVALIDASI DIGITAL</div>
+                          <div>SI-VALUAS OBE • Prodi SI UPY</div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-slate-400 font-sans text-[11px] italic">[Menunggu Validasi RMK]</div>
+                    )}
                   </div>
-                  <div className="font-bold underline">{course.ketua_rmk || KAPRODI_NAME}</div>
+                  <div className="font-bold underline">{rmkSignerName}</div>
                 </div>
 
                 <div className="border border-slate-400 p-3.5 rounded">
                   <div>Tanggal Pengesahan: <strong>{course.tanggal_pengesahan_kaprodi || '-'}</strong></div>
                   <div className="mt-1">Ketua Program Studi Sistem Informasi,</div>
-                  <div className="h-14 flex items-center text-emerald-700 font-sans text-[11px] font-semibold">
-                    {course.status === 'disahkan_kaprodi'
-                      ? '[Disahkan Digital melalui SI-VALUAS OBE]'
-                      : '[Menunggu Pengesahan Kaprodi]'}
+                  <div className="min-h-[76px] flex items-center gap-3 my-2">
+                    {isKaprodiValid ? (
+                      <>
+                        <img
+                          src={kaprodiQrUrl}
+                          alt="QR Pengesahan Kaprodi"
+                          className="w-[68px] h-[68px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                        />
+                        <div className="font-sans text-[10px] text-slate-600 leading-snug">
+                          <div className="font-bold text-emerald-700 tracking-wide">DISAHKAN DIGITAL</div>
+                          <div>SI-VALUAS OBE • Prodi SI UPY</div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-slate-400 font-sans text-[11px] italic">[Menunggu Pengesahan Kaprodi]</div>
+                    )}
                   </div>
                   <div className="font-bold underline">{KAPRODI_NAME}</div>
                 </div>
